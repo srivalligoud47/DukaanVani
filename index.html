@@ -1,0 +1,712 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DukaanVani | Smart Voice Billing</title>
+
+<style>
+:root {
+    --green:#087a52;
+    --dark:#123d32;
+    --light:#eaf7f0;
+    --bg:#f4f7f9;
+    --red:#d94343;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
+body{background:var(--bg);color:#172033}
+header{background:var(--dark);color:white;padding:22px 16px;text-align:center}
+header h1{font-size:28px}
+header p{margin-top:7px;color:#d4e9df}
+.container{max-width:1050px;width:94%;margin:24px auto}
+.dashboard{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:20px}
+.stat,.card{background:white;border-radius:13px;padding:20px;box-shadow:0 3px 12px #0000000c}
+.stat p{color:#6b7280;font-size:14px}
+.stat h2{margin-top:10px;color:var(--green)}
+.card{margin-bottom:20px}
+.section-title{font-size:20px;margin-bottom:16px}
+.mic-area{text-align:center;padding:15px}
+.mic-button{width:88px;height:88px;border:0;border-radius:50%;background:var(--green);color:white;font-size:35px;cursor:pointer}
+.mic-button.listening{background:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.mic-area p{margin-top:12px;color:#687386}
+label{display:block;font-size:14px;font-weight:bold;margin:13px 0 6px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #d5dce5;border-radius:8px;font-size:15px;background:white}
+input:focus,textarea:focus{outline:2px solid #b8e4d0;border-color:var(--green)}
+textarea{min-height:90px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.btn{padding:12px 16px;border:0;border-radius:8px;cursor:pointer;font-weight:bold;font-size:14px;margin-top:12px}
+.btn:hover{opacity:.88}
+.primary{background:var(--green);color:white}
+.secondary{background:#e6f2ec;color:var(--dark)}
+.whatsapp{background:#25d366;color:white}
+.danger{background:#ffe8e8;color:#b32626}
+.full{width:100%}
+#confirmationCard{display:none;border:2px solid var(--green)}
+.balance-box{background:var(--light);padding:15px;border-radius:9px;margin-top:15px}
+.balance-box h2{color:var(--green);margin-top:6px}
+.bill-item{border:1px solid #e1e5eb;border-radius:10px;padding:16px;margin-top:12px}
+.bill-item h3{margin-bottom:8px}
+.bill-item p{color:#586174;font-size:14px;margin:6px 0}
+.bill-actions{display:flex;gap:8px;flex-wrap:wrap}
+.empty{text-align:center;padding:20px;color:#8993a2}
+.small{font-size:12px;color:#7a8493;margin-top:8px}
+.status{font-size:13px;margin-top:10px}
+@media(max-width:650px){
+.dashboard{grid-template-columns:1fr}
+.row{grid-template-columns:1fr;gap:0}
+.card{padding:16px}
+}
+</style>
+</head>
+
+<body>
+<header>
+    <h1>🎙️ DukaanVani</h1>
+    <p>Voice Billing & Customer Credit Ledger</p>
+</header>
+
+<main class="container">
+
+<section class="dashboard">
+    <div class="stat"><p>Total Bills</p><h2 id="totalBills">0</h2></div>
+    <div class="stat"><p>Total Sales</p><h2 id="totalSales">₹0</h2></div>
+    <div class="stat"><p>Outstanding Credit</p><h2 id="totalBalance">₹0</h2></div>
+</section>
+
+<section class="card">
+    <h2 class="section-title">Create Bill Using Voice</h2>
+
+    <div class="mic-area">
+        <button class="mic-button" id="micButton" onclick="startListening()">🎤</button>
+        <p id="micStatus">Tap microphone and speak</p>
+    </div>
+
+    <label for="language">Choose Language</label>
+    <select id="language">
+        <option value="te-IN">Telugu</option>
+        <option value="hi-IN">Hindi</option>
+        <option value="en-IN">English</option>
+    </select>
+
+    <label for="recognizedText">Recognized Voice Text</label>
+    <textarea id="recognizedText" placeholder="Your spoken words will appear here..."></textarea>
+
+    <button class="btn primary full" onclick="processVoice()">Extract Bill Details</button>
+    <button class="btn secondary full" onclick="loadSample()">Try Sample Transaction</button>
+
+    <p class="small">Example: Ramesh took 2 kg rice for 120 rupees and paid 100 rupees.</p>
+</section>
+
+<section class="card" id="confirmationCard">
+    <h2 class="section-title">Confirm Bill Details</h2>
+    <p class="small">Check and edit the extracted details before saving.</p>
+
+    <label for="customer">Customer Name</label>
+    <input id="customer" placeholder="Customer name">
+
+    <div class="row">
+        <div>
+            <label for="item">Item Name</label>
+            <input id="item" placeholder="Rice">
+        </div>
+        <div>
+            <label for="quantity">Quantity</label>
+            <input id="quantity" placeholder="2 kg">
+        </div>
+    </div>
+
+    <div class="row">
+        <div>
+            <label for="amount">Total Amount (₹)</label>
+            <input id="amount" type="number" min="0" oninput="calculateBalance()">
+        </div>
+        <div>
+            <label for="paid">Paid Amount (₹)</label>
+            <input id="paid" type="number" min="0" oninput="calculateBalance()">
+        </div>
+    </div>
+
+    <div class="balance-box">
+        <p>Remaining Credit</p>
+        <h2 id="balance">₹0.00</h2>
+    </div>
+
+    <button class="btn primary full" onclick="saveBill()">Confirm & Save Bill</button>
+    <button class="btn whatsapp full" onclick="shareCurrentBill()">Share Bill on WhatsApp</button>
+    <button class="btn secondary full" onclick="readBill()">🔊 Read Bill Aloud</button>
+</section>
+
+<section class="card">
+    <h2 class="section-title">Customer Ledger</h2>
+    <div id="ledger"><p class="empty">No bills saved yet.</p></div>
+</section>
+
+</main>
+
+<script>
+// ------------------------------------
+// STORAGE
+// ------------------------------------
+let bills = [];
+
+try {
+    bills = JSON.parse(localStorage.getItem("dukaanvani_bills") || "[]");
+    if (!Array.isArray(bills)) bills = [];
+} catch(e) {
+    bills = [];
+}
+
+function saveToStorage() {
+    localStorage.setItem("dukaanvani_bills", JSON.stringify(bills));
+}
+
+const $ = id => document.getElementById(id);
+
+// ------------------------------------
+// SPEECH RECOGNITION
+// ------------------------------------
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+
+function startListening() {
+    if (!SpeechRecognition) {
+        alert("Speech recognition is not supported here. Please use Google Chrome on localhost or HTTPS.");
+        return;
+    }
+
+    if (recognition) {
+        recognition.stop();
+        return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = $("language").value;
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 3;
+
+    $("recognizedText").value = "";
+    $("micButton").classList.add("listening");
+    $("micStatus").textContent = "Listening... Speak your transaction.";
+
+    recognition.onresult = event => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript + " ";
+        }
+        $("recognizedText").value = transcript.trim();
+
+        if (event.results[event.results.length - 1].isFinal) {
+            $("micStatus").textContent = "Voice captured. Click Extract Bill Details.";
+        }
+    };
+
+    recognition.onerror = event => {
+        const messages = {
+            "not-allowed": "Microphone permission denied. Allow microphone access.",
+            "no-speech": "No speech detected. Please try again.",
+            "audio-capture": "Microphone not found.",
+            "network": "Speech recognition network error. Check your internet."
+        };
+        $("micStatus").textContent = messages[event.error] || "Speech error: " + event.error;
+    };
+
+    recognition.onend = () => {
+        $("micButton").classList.remove("listening");
+        if (!$("recognizedText").value.trim()) {
+            $("micStatus").textContent = "No voice captured. Try again.";
+        }
+        recognition = null;
+    };
+
+    try {
+        recognition.start();
+    } catch(e) {
+        $("micStatus").textContent = "Could not start microphone. Try again.";
+        $("micButton").classList.remove("listening");
+        recognition = null;
+    }
+}
+
+// ------------------------------------
+// TEXT AND NUMBER HELPERS
+// ------------------------------------
+function cleanText(text) {
+    return (text || "")
+        .toLowerCase()
+        .replace(/[।,!?;:]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function numberWords(text) {
+    const words = {
+        "one":"1","two":"2","three":"3","four":"4","five":"5",
+        "six":"6","seven":"7","eight":"8","nine":"9","ten":"10",
+        "एक":"1","दो":"2","तीन":"3","चार":"4","पांच":"5","पाँच":"5",
+        "छह":"6","सात":"7","आठ":"8","नौ":"9","दस":"10"
+    };
+
+    let result = text;
+    for (const [word, number] of Object.entries(words)) {
+        result = result.replace(new RegExp("(^|\\s)" + word + "(?=\\s|$)", "g"), "$1" + number);
+    }
+    return result;
+}
+
+// ------------------------------------
+// PRODUCT DICTIONARY
+// ------------------------------------
+const productGroups = [
+    {name:"chilli powder", words:["chilli powder","chili powder","కారం","మిరప పొడి","मिर्च पाउडर"]},
+    {name:"tea powder", words:["tea powder","టీ పొడి","చాయ్ పొడి","चाय पत्ती","चाय पाउडर"]},
+    {name:"toor dal", words:["toor dal","కందిపప్పు","तूर दाल","अरहर दाल"]},
+    {name:"moong dal", words:["moong dal","పెసరపప్పు","मूंग दाल"]},
+    {name:"rice", words:["rice","బియ్యం","రైస్","चावल"]},
+    {name:"oil", words:["oil","నూనె","तेल"]},
+    {name:"sugar", words:["sugar","చక్కెర","పంచదార","चीनी"]},
+    {name:"milk", words:["milk","పాలు","दूध"]},
+    {name:"dal", words:["dal","పప్పు","दाल"]},
+    {name:"wheat", words:["wheat","గోధుమలు","गेहूं","आटा"]},
+    {name:"salt", words:["salt","ఉప్పు","नमक"]},
+    {name:"soap", words:["soap","సబ్బు","साबुन"]},
+    {name:"bread", words:["bread","బ్రెడ్","ब्रेड"]},
+    {name:"eggs", words:["eggs","egg","గుడ్లు","अंडे","अंडा"]},
+    {name:"potato", words:["potato","బంగాళాదుంప","आलू"]},
+    {name:"onion", words:["onion","ఉల్లిపాయ","प्याज","प्याज़"]},
+    {name:"tomato", words:["tomato","టమాటా","టమోటా","टमाटर"]},
+    {name:"turmeric", words:["turmeric","పసుపు","हल्दी"]},
+    {name:"biscuit", words:["biscuit","బిస్కెట్","बिस्कुट"]},
+    {name:"coffee powder", words:["coffee powder","కాఫీ పొడి","कॉफी पाउडर"]}
+];
+
+function extractItem(text) {
+    for (const group of productGroups) {
+        for (const word of group.words) {
+            if (text.includes(word.toLowerCase())) return group.name;
+        }
+    }
+
+    // Try to identify an unknown item between quantity and price.
+    const match = text.match(/\d+(?:\.\d+)?\s*(?:kg|kgs|కిలోలు?|కిలోల|కేజీలు?|किलो|किग्रा|litre|liter|లీటర్లు?|लीटर)\s+([a-z\u0900-\u097F\u0C00-\u0C7F]+)/iu);
+    return match ? match[1] : "";
+}
+
+// ------------------------------------
+// QUANTITY EXTRACTION
+// ------------------------------------
+function extractQuantity(text) {
+    const t = numberWords(cleanText(text));
+
+    const patterns = [
+        /(\d+(?:\.\d+)?)\s*(kg|kgs|kilograms?|కిలోలు?|కిలోల|కిలో|కేజీలు?|కేజీ|किलो|किलोग्राम|किग्रा)/iu,
+        /(\d+(?:\.\d+)?)\s*(litres?|liters?|లీటర్లు?|లీటర్|लीटर|लीटरों)/iu,
+        /(\d+(?:\.\d+)?)\s*(grams?|g|గ్రాములు?|గ్రాము|ग्राम|ग्रामों)/iu,
+        /(\d+(?:\.\d+)?)\s*(ml|మిల్లీలీటర్లు?|मिलीलीटर)/iu,
+        /(\d+(?:\.\d+)?)\s*(pieces?|pcs|ముక్కలు|పీసులు|पीस|नग)/iu,
+        /(\d+(?:\.\d+)?)\s*(packets?|ప్యాకెట్లు?|ప్యాకెట్|पैकेट)/iu,
+        /(\d+(?:\.\d+)?)\s*(dozen|డజన్|दर्जन)/iu
+    ];
+
+    for (const pattern of patterns) {
+        const m = t.match(pattern);
+        if (m) return m[1] + " " + m[2];
+    }
+    return "";
+}
+
+// ------------------------------------
+// CUSTOMER EXTRACTION
+// ------------------------------------
+function extractCustomer(text) {
+    const t = cleanText(text);
+
+    const patterns = [
+        /(?:customer|customer name|name is|for customer)\s+([a-z]+(?:\s+[a-z]+)?)/i,
+        /^([a-z]+)\s+(?:took|bought|purchased|ordered|needs|has taken)\b/i,
+        /^([\u0C00-\u0C7F]+)\s+(?=\d|తీసుకున్నాడు|తీసుకుంది|కొన్నాడు|కొన్నది)/u,
+        /^([\u0C00-\u0C7F]+)\s+(?:అనే|కు|కి)?\s*(?:\d|తీసుకున్నాడు|తీసుకుంది|కొన్నాడు|కొన్నది)/u,
+        /^([\u0900-\u097F]+)\s+ने/u
+    ];
+
+    for (const p of patterns) {
+        const m = t.match(p);
+        if (m) return m[1].trim();
+    }
+    return "";
+}
+
+// ------------------------------------
+// PAID AMOUNT - PARSE FIRST
+// ------------------------------------
+function extractPaid(text) {
+    const t = numberWords(cleanText(text));
+
+    const patterns = [
+        /(?:paid|pay|gave|given|has paid)\s*(?:rs\.?|rupees?|₹)?\s*(\d+(?:\.\d+)?)/i,
+        /(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?)?\s*(?:paid|given|gave)/i,
+        /(\d+(?:\.\d+)?)\s*(?:రూపాయలు?|రూపాయలు)?\s*(?:ఇచ్చాడు|ఇచ్చింది|ఇచ్చాను|చెల్లించాడు|చెల్లించింది|చెల్లించారు)/u,
+        /(?:ఇచ్చాడు|ఇచ్చింది|ఇచ్చాను|చెల్లించాడు|చెల్లించింది|చెల్లించారు)\s*(\d+(?:\.\d+)?)/u,
+        /(\d+(?:\.\d+)?)\s*(?:रुपये|रुपए|रुपया)?\s*(?:दिया|दिए|दी|भुगतान किया)/u,
+        /(?:दिया|दिए|दी|भुगतान किया)\s*(\d+(?:\.\d+)?)/u
+    ];
+
+    for (const p of patterns) {
+        const m = t.match(p);
+        if (m) return Number(m[1]);
+    }
+    return 0;
+}
+
+// ------------------------------------
+// TOTAL AMOUNT
+// ------------------------------------
+function extractAmount(text) {
+    let t = numberWords(cleanText(text));
+
+    // Remove the paid phrase before searching for the bill total.
+    const paidPatterns = [
+        /(?:and\s+)?(?:paid|pay|gave|given|has paid)\s*(?:rs\.?|rupees?|₹)?\s*\d+(?:\.\d+)?/i,
+        /\d+(?:\.\d+)?\s*(?:rupees?|rs\.?)?\s*(?:paid|given|gave)/i,
+        /\d+(?:\.\d+)?\s*(?:రూపాయలు?|రూపాయి)?\s*(?:ఇచ్చాడు|ఇచ్చింది|ఇచ్చాను|చెల్లించాడు|చెల్లించింది|చెల్లించారు)/u,
+        /(?:ఇచ్చాడు|ఇచ్చింది|ఇచ్చాను|చెల్లించాడు|చెల్లించింది|చెల్లించారు)\s*\d+(?:\.\d+)?/u,
+        /\d+(?:\.\d+)?\s*(?:रुपये|रुपए|रुपया)?\s*(?:दिया|दिए|दी|भुगतान किया)/u
+    ];
+
+    for (const p of paidPatterns) t = t.replace(p, " ");
+
+    const patterns = [
+        /(?:total|amount|bill|cost)\s*(?:is|of|was)?\s*(?:rs\.?|rupees?|₹)?\s*(\d+(?:\.\d+)?)/i,
+        /(?:for)\s*(?:rs\.?|rupees?|₹)?\s*(\d+(?:\.\d+)?)/i,
+        /(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|రూపాయలకు|రూపాయలకి|రూపాయలు|రూపాయి|रुपये|रुपए|रुपया)/iu,
+        /(?:మొత్తం|ధర)\s*(\d+(?:\.\d+)?)/u,
+        /(?:कुल|कीमत|रकम)\s*(?:है)?\s*(\d+(?:\.\d+)?)/u
+    ];
+
+    for (const p of patterns) {
+        const m = t.match(p);
+        if (m) return Number(m[1]);
+    }
+    return 0;
+}
+
+// ------------------------------------
+// COMPLETE BILL EXTRACTION
+// ------------------------------------
+function extractBillDetails(text) {
+    const t = cleanText(text);
+
+    const customer = extractCustomer(t);
+    const item = extractItem(t);
+    const quantity = extractQuantity(t);
+    const paid = extractPaid(t);
+    const amount = extractAmount(t);
+
+    return {
+        customer,
+        item,
+        quantity,
+        amount,
+        paid,
+        balance: Math.max(0, amount - paid)
+    };
+}
+
+// ------------------------------------
+// PROCESS VOICE
+// ------------------------------------
+function processVoice() {
+    const text = $("recognizedText").value.trim();
+
+    if (!text) {
+        alert("Please speak or enter a transaction first.");
+        return;
+    }
+
+    const bill = extractBillDetails(text);
+
+    $("customer").value = bill.customer;
+    $("item").value = bill.item;
+    $("quantity").value = bill.quantity;
+    $("amount").value = bill.amount || "";
+    $("paid").value = bill.paid || 0;
+
+    $("confirmationCard").style.display = "block";
+    calculateBalance();
+
+    const missing = [];
+    if (!bill.customer) missing.push("Customer name");
+    if (!bill.item) missing.push("Item name");
+    if (!bill.quantity) missing.push("Quantity");
+    if (!bill.amount) missing.push("Total amount");
+
+    $("confirmationCard").scrollIntoView({behavior:"smooth"});
+
+    if (missing.length) {
+        alert("Some details could not be identified:\n\n" +
+            missing.join("\n") +
+            "\n\nPlease fill them manually before saving.");
+    } else {
+        $("micStatus").textContent = "Bill details extracted. Please verify before saving.";
+    }
+}
+
+// ------------------------------------
+// BALANCE
+// ------------------------------------
+function calculateBalance() {
+    const amount = Number($("amount").value) || 0;
+    const paid = Number($("paid").value) || 0;
+    const balance = amount - paid;
+
+    $("balance").textContent = "₹" + balance.toFixed(2);
+    $("balance").style.color = balance < 0 ? "#d94343" : "var(--green)";
+    return balance;
+}
+
+// ------------------------------------
+// SAVE BILL
+// ------------------------------------
+function saveBill() {
+    const customer = $("customer").value.trim();
+    const item = $("item").value.trim();
+    const quantity = $("quantity").value.trim();
+    const amount = Number($("amount").value);
+    const paid = Number($("paid").value) || 0;
+
+    if (!customer || !item || !quantity || !Number.isFinite(amount) || amount <= 0) {
+        alert("Please complete customer, item, quantity and total amount.");
+        return;
+    }
+
+    if (paid < 0 || paid > amount) {
+        alert("Paid amount must be between zero and the total amount.");
+        return;
+    }
+
+    const bill = {
+        id: Date.now(),
+        customer,
+        item,
+        quantity,
+        amount,
+        paid,
+        balance: amount - paid,
+        date: new Date().toLocaleString()
+    };
+
+    bills.unshift(bill);
+    saveToStorage();
+    renderBills();
+    updateDashboard();
+
+    $("confirmationCard").style.display = "none";
+    $("recognizedText").value = "";
+    $("micStatus").textContent = "Bill saved successfully!";
+    alert("Bill saved successfully!");
+}
+
+// ------------------------------------
+// WHATSAPP SHARE
+// ------------------------------------
+function getBillMessage(bill) {
+    return `🧾 *DukaanVani Bill*
+
+Customer: ${bill.customer}
+Item: ${bill.item}
+Quantity: ${bill.quantity}
+
+Total Amount: ₹${bill.amount}
+Paid Amount: ₹${bill.paid}
+Balance Due: ₹${bill.balance}
+
+Thank you! Visit again.`;
+}
+
+function openWhatsApp(message) {
+    const url = "https://wa.me/?text=" + encodeURIComponent(message);
+    window.open(url, "_blank");
+}
+
+function shareCurrentBill() {
+    const bill = {
+        customer: $("customer").value.trim(),
+        item: $("item").value.trim(),
+        quantity: $("quantity").value.trim(),
+        amount: Number($("amount").value) || 0,
+        paid: Number($("paid").value) || 0
+    };
+
+    bill.balance = bill.amount - bill.paid;
+
+    if (!bill.customer || !bill.item || bill.amount <= 0) {
+        alert("Please enter valid bill details first.");
+        return;
+    }
+
+    openWhatsApp(getBillMessage(bill));
+}
+
+function shareSavedBill(id) {
+    const bill = bills.find(b => b.id === id);
+    if (bill) openWhatsApp(getBillMessage(bill));
+}
+
+// ------------------------------------
+// READ BILL ALOUD
+// ------------------------------------
+function readBill() {
+    const customer = $("customer").value.trim();
+    const item = $("item").value.trim();
+    const quantity = $("quantity").value.trim();
+    const amount = $("amount").value.trim();
+    const paid = $("paid").value.trim() || 0;
+    const balance = calculateBalance();
+    const language = $("language").value;
+
+    if (!customer || !item || !amount) {
+        alert("Please enter customer, item and total amount first.");
+        return;
+    }
+
+    if (!("speechSynthesis" in window)) {
+        alert("Voice output is not supported in this browser.");
+        return;
+    }
+
+    let message;
+
+    if (language === "te-IN") {
+        message = `కస్టమర్ ${customer}. వస్తువు ${item}. పరిమాణం ${quantity}. మొత్తం ${amount} రూపాయలు. చెల్లించిన మొత్తం ${paid} రూపాయలు. మిగిలిన మొత్తం ${balance} రూపాయలు.`;
+    } else if (language === "hi-IN") {
+        message = `ग्राहक ${customer}। सामान ${item}। मात्रा ${quantity}। कुल राशि ${amount} रुपये। जमा राशि ${paid} रुपये। बाकी राशि ${balance} रुपये।`;
+    } else {
+        message = `Customer ${customer}. Item ${item}. Quantity ${quantity}. Total amount ${amount} rupees. Paid ${paid} rupees. Remaining balance ${balance} rupees.`;
+    }
+
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const speech = new SpeechSynthesisUtterance(message);
+    speech.lang = language;
+    speech.rate = 0.9;
+
+    const chooseVoice = () => {
+        const voices = synth.getVoices();
+        const voice = voices.find(v => v.lang.toLowerCase() === language.toLowerCase())
+            || voices.find(v => v.lang.toLowerCase().startsWith(language.slice(0,2)));
+        if (voice) speech.voice = voice;
+    };
+
+    chooseVoice();
+    speech.onstart = () => $("micStatus").textContent = "🔊 Reading bill aloud...";
+    speech.onend = () => $("micStatus").textContent = "Bill reading completed.";
+    speech.onerror = () => $("micStatus").textContent = "Speaker error. Try again.";
+
+    setTimeout(() => {
+        chooseVoice();
+        synth.speak(speech);
+    }, 150);
+}
+
+// ------------------------------------
+// DELETE BILL
+// ------------------------------------
+function deleteBill(id) {
+    if (!confirm("Delete this bill?")) return;
+
+    bills = bills.filter(b => b.id !== id);
+    saveToStorage();
+    renderBills();
+    updateDashboard();
+}
+
+// ------------------------------------
+// LEDGER
+// ------------------------------------
+function renderBills() {
+    const ledger = $("ledger");
+    ledger.replaceChildren();
+
+    if (!bills.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No bills saved yet.";
+        ledger.appendChild(empty);
+        return;
+    }
+
+    bills.forEach(bill => {
+        const card = document.createElement("div");
+        card.className = "bill-item";
+
+        const title = document.createElement("h3");
+        title.textContent = bill.customer;
+        card.appendChild(title);
+
+        const details = [
+            "Date: " + bill.date,
+            "Item: " + bill.item,
+            "Quantity: " + bill.quantity,
+            "Total: ₹" + bill.amount,
+            "Paid: ₹" + bill.paid,
+            "Balance: ₹" + bill.balance
+        ];
+
+        details.forEach(value => {
+            const p = document.createElement("p");
+            p.textContent = value;
+            card.appendChild(p);
+        });
+
+        const actions = document.createElement("div");
+        actions.className = "bill-actions";
+
+        const share = document.createElement("button");
+        share.className = "btn whatsapp";
+        share.textContent = "WhatsApp Share";
+        share.onclick = () => shareSavedBill(bill.id);
+
+        const remove = document.createElement("button");
+        remove.className = "btn danger";
+        remove.textContent = "Delete";
+        remove.onclick = () => deleteBill(bill.id);
+
+        actions.append(share, remove);
+        card.appendChild(actions);
+        ledger.appendChild(card);
+    });
+}
+
+// ------------------------------------
+// DASHBOARD
+// ------------------------------------
+function updateDashboard() {
+    const totalSales = bills.reduce((sum, b) => sum + Number(b.amount || 0), 0);
+    const totalBalance = bills.reduce((sum, b) => sum + Number(b.balance || 0), 0);
+
+    $("totalBills").textContent = bills.length;
+    $("totalSales").textContent = "₹" + totalSales.toFixed(2);
+    $("totalBalance").textContent = "₹" + totalBalance.toFixed(2);
+}
+
+// ------------------------------------
+// SAMPLE TRANSACTION
+// ------------------------------------
+function loadSample() {
+    $("language").value = "en-IN";
+    $("recognizedText").value =
+        "Ramesh took 2 kg rice for 120 rupees and paid 100 rupees";
+    processVoice();
+}
+
+// ------------------------------------
+// STARTUP
+// ------------------------------------
+renderBills();
+updateDashboard();
+</script>
+</body>
+</html>
